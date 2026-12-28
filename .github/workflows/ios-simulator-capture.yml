@@ -10,7 +10,7 @@ on:
       - ".github/workflows/ios-simulator-capture.yml"
 
 permissions:
-  actions: write
+  actions: read
   contents: read
 
 jobs:
@@ -20,26 +20,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Clean previous workflow runs and artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Deleting old artifacts..."
-          while IFS= read -r artifact_id; do
-            [ -z "$artifact_id" ] && continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
-          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[].id')
-
-          echo "Deleting old workflow runs, preserving this run..."
-          while IFS= read -r run_id; do
-            [ -z "$run_id" ] && continue
-            [ "$run_id" = "$GITHUB_RUN_ID" ] && continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$run_id"
-          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[].id')
-          echo "Cleanup completed."
 
       - name: Select Xcode
         run: |
