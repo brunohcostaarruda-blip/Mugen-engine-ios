@@ -1,0 +1,24 @@
+name: FightingEngine
+options:
+  bundleIdPrefix: com.fightingengine
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  FightingEngine:
+    type: application
+    platform: iOS
+    sources:
+      - path: native/ios/FightingEngineApp.swift
+      - path: native/ios/ZipSafetyValidator.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fightingengine.mobile
+        PRODUCT_NAME: FightingEngine
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Fighting Engine
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        CODE_SIGNING_ALLOWED: NO

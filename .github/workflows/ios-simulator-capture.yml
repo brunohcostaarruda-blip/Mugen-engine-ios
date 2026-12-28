@@ -1,0 +1,122 @@
+name: iOS Simulator Capture
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "native/ios/**"
+      - "project.yml"
+      - ".github/workflows/ios-simulator-capture.yml"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  build-launch-capture:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clean previous workflow runs and artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Deleting old artifacts..."
+          while IFS= read -r artifact_id; do
+            [ -z "$artifact_id" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
+          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[].id')
+
+          echo "Deleting old workflow runs, preserving this run..."
+          while IFS= read -r run_id; do
+            [ -z "$run_id" ] && continue
+            [ "$run_id" = "$GITHUB_RUN_ID" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[].id')
+          echo "Cleanup completed."
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+          xcrun simctl list devices available
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Select and boot an available iPhone simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_JSON="$(xcrun simctl list devices available -j)"
+          UDID="$(python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")' <<< "$DEVICE_JSON")"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild \
+            -project FightingEngine.xcodeproj \
+            -scheme FightingEngine \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath build/SimulatorDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Install and launch Fighting Engine
+        run: |
+          APP_PATH="build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/FightingEngine.app"
+          test -d "$APP_PATH"
+          xcrun simctl install "${{ steps.simulator.outputs.udid }}" "$APP_PATH"
+          xcrun simctl launch "${{ steps.simulator.outputs.udid }}" com.fightingengine.mobile
+
+      - name: Save screenshot and simulator video
+        if: always()
+        shell: bash
+        run: |
+          set -u
+          mkdir -p artifacts
+          UDID="${{ steps.simulator.outputs.udid }}"
+          if [ -z "$UDID" ]; then
+            echo "Simulator was not selected; no media could be captured." | tee artifacts/capture-status.txt
+            exit 0
+          fi
+          sleep 3
+          xcrun simctl io "$UDID" screenshot artifacts/fighting-engine-simulator.png || true
+          (xcrun simctl io "$UDID" recordVideo --codec=h264 artifacts/fighting-engine-simulator.mp4) &
+          VIDEO_PID=$!
+          sleep 15
+          kill -INT "$VIDEO_PID" 2>/dev/null || true
+          wait "$VIDEO_PID" || true
+          xcrun simctl list devices | grep "$UDID" > artifacts/simulator-info.txt || true
+          ls -lh artifacts > artifacts/capture-status.txt 2>&1 || true
+
+      - name: Upload simulator captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FightingEngine-iOS-Simulator-Captures
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

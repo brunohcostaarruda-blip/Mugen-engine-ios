@@ -1,0 +1,47 @@
+name: Engine CI
+
+# Keep only the newest CI run active for this branch/PR.
+concurrency:
+  group: engine-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-parser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run parser tests
+        run: npm test
+      - name: Type-check and build web tools
+        run: npm run build
+      - name: Build portable C++ core
+        run: |
+          cmake -S engine-core -B build
+          cmake --build build --config Release
+  ios-source-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Swift source syntax
+        run: swiftc -parse native/ios/FightingEngineApp.swift native/ios/ZipSafetyValidator.swift
+      - name: Run native ZIP safety tests
+        run: |
+          swiftc native/ios/ZipSafetyValidator.swift native/ios/ZipSafetyValidatorTests.swift -o /tmp/zip-safety-tests
+          /tmp/zip-safety-tests
+      - name: Validate iOS file-sharing configuration
+        run: plutil -lint native/ios/Info.plist

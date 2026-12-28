@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(FightingEngineCore VERSION 0.1.0 LANGUAGES CXX)
+add_library(fighting_engine_core STATIC src/Engine.cpp)
+target_include_directories(fighting_engine_core PUBLIC include)
+target_compile_features(fighting_engine_core PUBLIC cxx_std_20)
+set_target_properties(fighting_engine_core PROPERTIES CXX_EXTENSIONS OFF)
