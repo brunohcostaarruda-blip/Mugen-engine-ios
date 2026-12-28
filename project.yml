@@ -10,6 +10,8 @@ targets:
     sources:
       - path: native/ios/FightingEngineApp.swift
       - path: native/ios/ZipSafetyValidator.swift
+    resources:
+      - path: dist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fightingengine.mobile
