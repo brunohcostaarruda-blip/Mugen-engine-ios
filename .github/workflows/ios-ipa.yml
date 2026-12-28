@@ -1,23 +1,39 @@
-name: Build iOS test IPA
+name: Build iOS experimental IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "native/ios/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
       - "project.yml"
+      - "native/ios/**"
       - ".github/workflows/ios-ipa.yml"
 
 permissions:
   contents: read
 
 jobs:
-  build-unsigned-ipa:
+  build-experimental-ipa:
     runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install web dependencies and build game
+        run: |
+          npm install
+          npm run build
+          test -s dist/index.html
+          du -sh dist
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -35,17 +51,23 @@ jobs:
             -archivePath build/FightingEngine.xcarchive \
             archive CODE_SIGNING_ALLOWED=NO
 
-      - name: Package unsigned IPA
+      - name: Package unsigned experimental IPA
         run: |
+          set -euo pipefail
+          APP="build/FightingEngine.xcarchive/Products/Applications/FightingEngine.app"
+          test -d "$APP"
+          test -s "$APP/dist/index.html"
           mkdir -p package/Payload
-          cp -R build/FightingEngine.xcarchive/Products/Applications/FightingEngine.app package/Payload/
+          cp -R "$APP" package/Payload/
           cd package
-          zip -qry ../FightingEngine-unsigned.ipa Payload
+          zip -qry ../FightingEngine-experimental-unsigned.ipa Payload
+          cd ..
+          unzip -l FightingEngine-experimental-unsigned.ipa | grep -E 'Payload/FightingEngine.app/dist/index.html'
 
-      - name: Upload test IPA
+      - name: Upload experimental IPA
         uses: actions/upload-artifact@v4
         with:
-          name: FightingEngine-unsigned-IPA
-          path: FightingEngine-unsigned.ipa
+          name: FightingEngine-Experimental-IPA
+          path: FightingEngine-experimental-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
