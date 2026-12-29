@@ -3,10 +3,9 @@
 An original MUGEN-compatible 2D fighting engine project. The first runtime target is native iPhone; compatibility is being implemented and tested incrementally.
 
 ## Architecture
-- Native iOS shell: SwiftUI ZIP document picker, central-directory safety validation and a Documents/Characters library; Info.plist enables Files app access.
-- Portable deterministic combat core: C++20 in engine-core.
-- MUGEN format adapters: TypeScript tooling in src/engine for DEF/INI and AIR parsing, plus ZIP inspection.
-- Web app: temporary development and parser-inspection surface, not the target product architecture.
+- iOS experimental app: SwiftUI host with WKWebView, bundling the compiled game UI and TypeScript browser runtime from `dist/`.
+- Browser runtime: TypeScript adapters and combat prototype in `src/engine` and `src/main.ts`; ZIP imports use the iOS WebView file input and persist in IndexedDB.
+- Portable C++20 core: source scaffold in `engine-core`; it is not yet linked into the iOS app or used by the current combat runtime.
 
 ## Current implementation
 - Reads character DEF metadata, selects the actual character DEF when storyboard DEFs are also present, and resolves local/shared dependencies.
@@ -26,12 +25,12 @@ An original MUGEN-compatible 2D fighting engine project. The first runtime targe
 - Uses a fixed 60 Hz simulation loop and AIR Clsn1 boxes for the prototype's basic hit detection. The built-in training stage is rasterized once to an offscreen canvas and reused during rendering to reduce per-frame drawing work.
 - Adds a control settings panel with Classic (original CMD combinations) and Mobile (four configurable extra skill buttons) modes. After importing a character, each mobile skill button can be mapped to a named CMD command and forwards that command to compatible CNS State -1 controllers; this does not bypass missing CNS behavior or guarantee every character skill works.
 - Includes an original, simple training stage with a layered skyline, distant hills, sunset, and perspective floor.
-- Native iOS source can import ZIP files through the Files document picker, copy them into Documents/Characters, and expose that folder in the iOS Files app.
+- The experimental IPA hosts the compiled web runtime inside the native WKWebView. Character and stage ZIPs are selected through the web interface; the character library is persisted in the WebView's IndexedDB storage.
 - Includes deterministic AIR playback and parser tests plus the C++ core build check.
-- The uploaded KFM archive is not embedded in the public repository; it must be imported by the user. Its readme states a non-commercial license.
+- The KFM ZIP is not bundled into the current IPA; import the archive separately. Its included readme states a Creative Commons non-commercial license.
 
 ## Compatibility status
-The KFM visual/runtime slice is a playable prototype, not a full MUGEN implementation. full CNS variable/controller semantics and complete CMD token semantics/special-move rules, complete hitflag/guardflag semantics and authentic character-specific knockdown/recovery states, SND decoding/playback, stage background rendering/animation, background controller execution, storyboards, full Player 2 CNS runtime/command input, complete MUGEN AILevel/character AI interpreter, ZIP extraction/validation in the native app, persistent character metadata, and native iOS packaging remain incomplete. A simple original training stage is now built into the prototype. The SwiftUI source now has a ZIP picker and local library folder, but is still not an installable iPhone app; the repository does not yet contain a complete Xcode project. Compatibility claims are limited to the features listed above and tests that pass in CI.
+The browser-based KFM visual/runtime slice is a playable prototype, not a full MUGEN implementation. Full CNS variable/controller semantics and complete CMD token semantics/special-move rules, complete hitflag/guardflag semantics and authentic character-specific knockdown/recovery states, SND decoding/playback, stage background rendering/animation, background controller execution, storyboards, full Player 2 CNS runtime/command input, and complete MUGEN AILevel/character AI interpreter remain incomplete. The experimental IPA packages the compiled web runtime in a native WKWebView shell, but does not yet link the C++ engine-core scaffold or implement a native combat renderer. Character ZIPs are still imported by the in-app web interface and are not preloaded. Compatibility claims are limited to the features listed above and tests that pass in CI.
 
 ## Build and test
 - npm install
