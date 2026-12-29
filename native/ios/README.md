@@ -1,19 +1,22 @@
-# Native iOS shell
+# Native iOS experimental host
 
-The iPhone app will be a native SwiftUI shell around the portable C++ engine core.
-The shell owns document picking, security-scoped file access, library persistence,
-touch controls, lifecycle and Metal presentation. The core owns deterministic
-simulation and format-independent combat data.
+The current iOS target is a SwiftUI application that opens the compiled web game from the app bundle in a WKWebView.
 
-A XcodeGen project specification and unsigned IPA workflow are present. The current shell is not a signed installable app and does not yet load the combat runtime.
+## What the IPA contains
+- Native iOS executable and app metadata.
+- The Vite production output copied into `FightingEngine.app/dist/`, including the compiled JavaScript runtime, CSS and HTML entry point.
+- The ZIP import controls, character library UI, 2D prototype arena, parser adapters and supported combat simulation features that are included in the web build.
 
-## Current import slice
-- The SwiftUI screen presents a ZIP document picker.
-- Selected archives are structurally validated before being copied into the app's Documents/Characters directory with collision-safe filenames.
-- The native validator inspects the ZIP central directory and rejects unsafe paths, duplicate case-insensitive names, ZIP64/multi-volume archives, more than 50,000 entries, entries over 512 MiB and expanded totals over 2 GiB.
-- The Info.plist template enables File Sharing and opening Documents in place, so the folder can be exposed in the iOS Files app when this plist is assigned to an Xcode target.
-- This currently stores validated ZIP files; it does not yet extract or load them into the native engine. The XcodeGen project specification exists, but a signed installable app and native combat integration are still required.
+The GitHub Actions workflow verifies that the app bundle and its referenced JavaScript/CSS assets are present before creating the IPA. The IPA is compressed, so its download size is substantially smaller than the expanded app payload. A small compressed IPA does not by itself mean that the JavaScript runtime is missing.
 
+## Current import behavior
+- Character and stage ZIP files are selected through HTML file inputs inside WKWebView.
+- Character archives are parsed by the TypeScript runtime and saved to the WebView's IndexedDB library.
+- The native `ZipSafetyValidator.swift` source has unit tests, but it is not currently connected to the web import flow.
+- KFM is not preloaded; the user must import `kfm.zip`.
+- The current app does not yet use the C++ `engine-core` scaffold for combat.
 
-## Experimental IPA build
-The repository now includes a generated Xcode project specification at the repository root (`project.yml`). The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds an unsigned device archive on a macOS runner and packages it as `FightingEngine-unsigned.ipa`. The artifact must be signed with a valid iOS signing identity before installation on a physical iPhone. This first IPA contains only the SwiftUI import/library shell; the browser combat runtime is not yet integrated into this native target.
+## Build
+The workflow `.github/workflows/ios-ipa.yml` builds an unsigned device archive on macOS, copies the web output into the app bundle, verifies the executable, `Info.plist`, HTML entry point and compiled JS/CSS assets, then uploads `FightingEngine-Experimental-IPA`.
+
+The IPA is unsigned and must be signed with a valid iOS signing identity before installation on a physical iPhone.
