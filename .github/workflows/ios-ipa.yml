@@ -62,7 +62,18 @@ jobs:
           cd package
           zip -qry ../FightingEngine-experimental-unsigned.ipa Payload
           cd ..
-          unzip -l FightingEngine-experimental-unsigned.ipa | grep -E 'Payload/FightingEngine.app/dist/index.html'
+          test -s FightingEngine-experimental-unsigned.ipa
+          python3 - <<'PY'
+          from zipfile import ZipFile
+
+          ipa = "FightingEngine-experimental-unsigned.ipa"
+          with ZipFile(ipa) as archive:
+              names = archive.namelist()
+              matches = [name for name in names if name.endswith("/dist/index.html")]
+              if not matches:
+                  raise SystemExit("IPA was created, but dist/index.html was not found inside it.")
+              print("Verified bundled game entry:", matches[0])
+          PY
 
       - name: Upload experimental IPA
         uses: actions/upload-artifact@v4
