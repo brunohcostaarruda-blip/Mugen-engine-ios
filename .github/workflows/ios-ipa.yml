@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build-experimental-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - name: Checkout
