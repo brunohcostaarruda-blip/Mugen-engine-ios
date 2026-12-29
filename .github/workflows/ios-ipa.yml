@@ -33,6 +33,8 @@ jobs:
           npm install
           npm run build
           test -s dist/index.html
+          test -n "$(find dist/assets -maxdepth 1 -name '*.js' -print -quit)"
+          test -n "$(find dist/assets -maxdepth 1 -name '*.css' -print -quit)"
           du -sh dist
 
       - name: Install XcodeGen
@@ -80,7 +82,10 @@ jobs:
             find "$APP" -maxdepth 3 -type f | head -80
             exit 1
           fi
-          echo "Web game staged inside app:"
+          echo "Verifying compiled game bundles inside the app..."
+          test -n "$(find "$APP/dist/assets" -maxdepth 1 -name '*.js' -print -quit)"
+          test -n "$(find "$APP/dist/assets" -maxdepth 1 -name '*.css' -print -quit)"
+          du -sh "$APP"
           du -sh "$APP/dist"
 
           rm -rf package
@@ -94,9 +99,19 @@ jobs:
 
           root = Path("package")
           ipa = Path("FightingEngine-experimental-unsigned.ipa")
-          expected = "Payload/FightingEngine.app/dist/index.html"
-          if not (root / expected).is_file():
-              raise SystemExit(f"Expected app entry is missing: {expected}")
+          required = [
+              "Payload/FightingEngine.app/FightingEngine",
+              "Payload/FightingEngine.app/Info.plist",
+              "Payload/FightingEngine.app/dist/index.html",
+          ]
+          for entry in required:
+              if not (root / entry).is_file():
+                  raise SystemExit(f"Required app entry is missing: {entry}")
+          app_dist = root / "Payload/FightingEngine.app/dist"
+          js_assets = list((app_dist / "assets").glob("*.js"))
+          css_assets = list((app_dist / "assets").glob("*.css"))
+          if not js_assets or not css_assets:
+              raise SystemExit("IPA is missing compiled game JavaScript or CSS.")
 
           files = sorted(p for p in root.rglob("*") if p.is_file())
           if not files:
@@ -111,10 +126,17 @@ jobs:
               names = set(archive.namelist())
               if bad:
                   raise SystemExit(f"Corrupt ZIP member: {bad}")
-              if expected not in names:
-                  raise SystemExit(f"IPA is missing expected entry: {expected}")
-              print(f"Verified IPA: {ipa} ({ipa.stat().st_size} bytes)")
-              print(f"Verified game entry: {expected}")
+              for entry in required:
+                  if entry not in names:
+                      raise SystemExit(f"IPA is missing required entry: {entry}")
+              for asset in js_assets + css_assets:
+                  relative = asset.relative_to(root).as_posix()
+                  if relative not in names:
+                      raise SystemExit(f"IPA is missing compiled asset: {relative}")
+              expanded = sum(info.file_size for info in archive.infolist())
+              print(f"Verified IPA: {ipa} ({ipa.stat().st_size:,} compressed bytes)")
+              print(f"Verified app payload: {expanded:,} expanded bytes")
+              print(f"Verified game assets: {len(js_assets)} JS + {len(css_assets)} CSS")
           PY
 
           test -s "$IPA"
