@@ -52,28 +52,60 @@ jobs:
             archive CODE_SIGNING_ALLOWED=NO
 
       - name: Package unsigned experimental IPA
+        shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           APP="build/FightingEngine.xcarchive/Products/Applications/FightingEngine.app"
-          test -d "$APP"
-          test -s "$APP/dist/index.html"
-          mkdir -p package/Payload
-          cp -R "$APP" package/Payload/
-          cd package
-          zip -qry ../FightingEngine-experimental-unsigned.ipa Payload
-          cd ..
-          test -s FightingEngine-experimental-unsigned.ipa
-          python3 - <<'PY'
-          from zipfile import ZipFile
+          IPA="FightingEngine-experimental-unsigned.ipa"
 
-          ipa = "FightingEngine-experimental-unsigned.ipa"
-          with ZipFile(ipa) as archive:
-              names = archive.namelist()
-              matches = [name for name in names if name.endswith("/dist/index.html")]
-              if not matches:
-                  raise SystemExit("IPA was created, but dist/index.html was not found inside it.")
-              print("Verified bundled game entry:", matches[0])
+          echo "Checking archived app at: $APP"
+          if [[ ! -d "$APP" ]]; then
+            echo "::error::Archived FightingEngine.app was not found."
+            find build -maxdepth 6 -name "*.app" -print || true
+            exit 1
+          fi
+          if [[ ! -s "$APP/dist/index.html" ]]; then
+            echo "::error::Built web entry is missing from the archived app."
+            find "$APP" -maxdepth 3 -type f | head -80
+            exit 1
+          fi
+
+          rm -rf package
+          mkdir -p package/Payload
+          ditto "$APP" package/Payload/FightingEngine.app
+
+          echo "Creating IPA ZIP with Python..."
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          root = Path("package")
+          ipa = Path("FightingEngine-experimental-unsigned.ipa")
+          if not (root / "Payload" / "FightingEngine.app" / "dist" / "index.html").is_file():
+              raise SystemExit("Expected app files are missing under package/Payload.")
+
+          files = sorted(p for p in root.rglob("*") if p.is_file())
+          if not files:
+              raise SystemExit("No files were found to package.")
+
+          with ZipFile(ipa, "w", compression=ZIP_DEFLATED) as archive:
+              for path in files:
+                  archive.write(path, path.relative_to(root).as_posix())
+
+          with ZipFile(ipa, "r") as archive:
+              bad = archive.testzip()
+              expected = "Payload/FightingEngine.app/dist/index.html"
+              names = set(archive.namelist())
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              if expected not in names:
+                  raise SystemExit(f"IPA is missing expected entry: {expected}")
+              print(f"Verified IPA: {ipa} ({ipa.stat().st_size} bytes)")
+              print(f"Verified game entry: {expected}")
           PY
+
+          test -s "$IPA"
+          echo "IPA packaging completed successfully."
 
       - name: Upload experimental IPA
         uses: actions/upload-artifact@v4
