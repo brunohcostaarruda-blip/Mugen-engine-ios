@@ -64,11 +64,24 @@ jobs:
             find build -maxdepth 6 -name "*.app" -print || true
             exit 1
           fi
+
+          # XcodeGen may omit the generated web folder from the archived bundle.
+          # Copy the exact web build into the app bundle where Swift looks for dist/index.html.
+          if [[ ! -s "dist/index.html" ]]; then
+            echo "::error::Repository web build is missing dist/index.html."
+            exit 1
+          fi
+          rm -rf "$APP/dist"
+          mkdir -p "$APP/dist"
+          ditto "dist" "$APP/dist"
+
           if [[ ! -s "$APP/dist/index.html" ]]; then
-            echo "::error::Built web entry is missing from the archived app."
+            echo "::error::Could not stage the web build inside FightingEngine.app."
             find "$APP" -maxdepth 3 -type f | head -80
             exit 1
           fi
+          echo "Web game staged inside app:"
+          du -sh "$APP/dist"
 
           rm -rf package
           mkdir -p package/Payload
@@ -81,8 +94,9 @@ jobs:
 
           root = Path("package")
           ipa = Path("FightingEngine-experimental-unsigned.ipa")
-          if not (root / "Payload" / "FightingEngine.app" / "dist" / "index.html").is_file():
-              raise SystemExit("Expected app files are missing under package/Payload.")
+          expected = "Payload/FightingEngine.app/dist/index.html"
+          if not (root / expected).is_file():
+              raise SystemExit(f"Expected app entry is missing: {expected}")
 
           files = sorted(p for p in root.rglob("*") if p.is_file())
           if not files:
@@ -94,7 +108,6 @@ jobs:
 
           with ZipFile(ipa, "r") as archive:
               bad = archive.testzip()
-              expected = "Payload/FightingEngine.app/dist/index.html"
               names = set(archive.namelist())
               if bad:
                   raise SystemExit(f"Corrupt ZIP member: {bad}")
